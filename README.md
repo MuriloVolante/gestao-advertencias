@@ -14,8 +14,8 @@ servidor e sem banco de dados.
 ![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=fff)
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=000)
 ![CSS](https://img.shields.io/badge/CSS-1572B6?logo=css&logoColor=fff)
-![File System Access API](https://img.shields.io/badge/File_System_Access_API-2396B4?logo=googlechrome&logoColor=fff)
-![SheetJS](https://img.shields.io/badge/SheetJS-74B52A?logo=microsoftexcel&logoColor=fff)
+![File System Access API](https://img.shields.io/badge/File_System_Access_API-4285F4?logo=googlechrome&logoColor=fff)
+![SheetJS](https://img.shields.io/badge/SheetJS-217346?logo=microsoftexcel&logoColor=fff)
 ![Edge](https://img.shields.io/badge/Edge_%7C_Chrome-0078D7?logo=microsoftedge&logoColor=fff)
 
 <img src="docs/images/tela-principal.png" alt="Tela principal com as advertências" width="100%" />
@@ -116,16 +116,6 @@ número, as linhas que trocam de situação mudam de cor numa onda, de cima para
 baixo. Dias pendentes é sempre hoje menos a data de envio.
 
 <img src="docs/images/prazo.png" alt="Status recalculado ao mudar o prazo" width="100%" />
-
-### ✨ Identidade visual
-
-- Mesma paleta do **Portal BI** e do **Gestão de Chamadas**: grafite `#2D2D2D`,
-  verde-lima `#74B52A` e ciano `#2396B4`, na versão clara.
-- Tipografia **Sora** (títulos) e **Inter Tight** (texto).
-- Tabela compacta: todas as colunas cabem na tela, sem rolagem lateral.
-- Animações com curva de mola e respeito a "reduzir movimento": as células nascem
-  do cabeçalho em diagonal ao filtrar, saem para o lado ao excluir e piscam em
-  verde ao lançar ou editar.
 
 ---
 
@@ -273,8 +263,8 @@ funcionário fictício; a `92587` traz o **NOME DA SILVA**.
 
 > [!IMPORTANT]
 > A base de funcionários ainda é **fictícia**: qualquer chapa real mostra nome,
-> empresa, setor, função e filial inventados. O próximo passo é ler o `.CSV` de
-> funcionários que a automação do Power BI já gera.
+> empresa, setor, função e filial inventados. Falta criar a automação que exporta
+> a base de funcionários do sistema da empresa e ligar o app a ela.
 
 > [!TIP]
 > A exportação `.xlsx` precisa de internet no momento do clique, para carregar o
