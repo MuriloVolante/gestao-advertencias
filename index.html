@@ -217,8 +217,12 @@ const CARGO=[['MOTORISTA RODOVIÁRIO','Motorista'],['MOTORISTA RODOVIÁRIO','Mot
 const NOM=['ANA','BRUNO','CARLOS','DANIELA','EDUARDO','FERNANDA','GUSTAVO','JULIANA','LUCAS','MARCOS','PATRÍCIA','RAFAEL','SANDRA','TIAGO','VANESSA','JOÃO','LUIZ','PAULO','RENATA','DIEGO','ROBERTO','CLÁUDIA'];
 const SOB=['SILVA','SANTOS','OLIVEIRA','SOUZA','PEREIRA','LIMA','FERREIRA','COSTA','RODRIGUES','ALMEIDA','NUNES','MACHADO','ROCHA','MARTINS','BECKER','SCHMIDT','MÜLLER','PRESTES'];
 const bdCache=new Map();
+let FUNC=null;
+const chapaKey=ch=>{ch=String(ch??'').trim();return /^\d+$/.test(ch)?ch.replace(/^0+(?=\d)/,''):ch.toUpperCase()};
+const realMode=()=>S.mode==='on'||S.mode==='conflict';
 function lookup(ch){
   ch=String(ch??'').trim();
+  if(realMode())return ch&&FUNC?FUNC.get(chapaKey(ch))||null:null;
   if(!/^\d{3,6}$/.test(ch))return null;
   if(bdCache.has(ch))return bdCache.get(ch);
   let e;
@@ -341,7 +345,7 @@ function preview(){
   set('dias',p?String(daysSince(p)):null);
   set('status',p?(daysSince(p)>PRAZO?'Atrasado':'No prazo'):null);
   ['empresa','nome','setor','funcao','filial'].forEach(k=>set(k,e?e[k]:null));
-  if($('#in-chapa').value&&!e)set('nome','Chapa inválida');
+  if($('#in-chapa').value&&!e)set('nome',realMode()?(FUNC?'Chapa não encontrada na base':'Base de funcionários não carregada'):'Chapa inválida');
 }
 
 function parseDate(s){
@@ -737,7 +741,7 @@ function paintStore(){
     on:S.err?`<button class="store bad" type="button" data-s="retry" title="${esc(S.err)}"><i class="dot"></i>Erro ao salvar · tentar de novo</button>`
       :S.busy?`<span class="store saving"><i class="dot"></i>Salvando… · ${nm}</span>`
       :`<span class="store ok" title="${esc(S.dir?S.dir.name+'/'+FILE:'')}"><i class="dot"></i>${S.savedAt?'Salvo às '+hhmm(S.savedAt):'Conectado'} · ${nm}</span><button class="btn sm" type="button" data-s="export">Exportar .xlsx</button>`
-  }[S.mode];
+  }[S.mode]+(realMode()?basePill():'');
   if(b.innerHTML!==html)b.innerHTML=html;
 }
 $('#store').addEventListener('click',e=>{
@@ -778,10 +782,12 @@ async function openFolder(dir){
     fh=await dir.getFileHandle(FILE,{create:true});S.lastMod=0;data={prazo:PRAZO,registros:[]};
   }
   S.fh=fh;
+  FUNC=null;B.lastMod=0;B.err='';bdCache.clear();
   pend.forEach(b=>closeToast(b.toast));pend=[];
   rows=data.registros;seq=0;rows.forEach(r=>{if(!(+r.id>0))r.id=0;seq=Math.max(seq,+r.id)});rows.forEach(r=>{if(!r.id)r.id=++seq});
   if(+data.prazo>0){PRAZO=+data.prazo;$('#prazo').value=PRAZO}
   S.saved=text?core():'';S.mode='on';S.err='';S.savedAt=null;
+  await loadBase(true);
   sel=new Set();for(const k in filters)delete filters[k];q='';$('#q').value='';prevFil={};$('#fil').innerHTML='';
   paintStore();preview();render({anim:true});
   const n=rows.filter(r=>!r.retornou).length;
@@ -833,6 +839,55 @@ function loadXlsx(){
   if(window.XLSX)return Promise.resolve();
   return new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=res;s.onerror=()=>rej(new Error('Sem internet para carregar o gerador de .xlsx'));document.head.appendChild(s)});
 }
+/* base de funcionários: funcionarios.csv na pasta de dados, gerado pela automação */
+const FUNCFILE='funcionarios.csv',FUNCCOLS=['CHAPA','EMPRESA','NOME','SETOR','FUNCAO','FILIAL'];
+const B={lastMod:0,n:0,at:null,err:'',busy:false};
+function basePill(){
+  const quando=B.at?`${br(iso(B.at)).slice(0,5)} ${hhmm(B.at)}`:'';
+  if(B.err==='nao')return `<span class="store bad" title="Rode a automação para gerar ${FUNCFILE} nesta pasta"><i class="dot"></i>${FUNCFILE} não encontrado</span>`;
+  if(B.err&&!FUNC)return `<span class="store bad" title="${esc(B.err)}"><i class="dot"></i>Base de funcionários com erro</span>`;
+  if(!FUNC)return '';
+  return `<span class="store ${B.err?'bad':'ok'}" title="${esc(B.err||FUNCFILE+' · gerado em '+quando)}"><i class="dot"></i>Base: ${B.n.toLocaleString('pt-BR')} funcionários · ${quando}</span>`;
+}
+function parseCSV(t){
+  t=t.replace(/^\uFEFF/,'');
+  const out=[];let row=[],f='',qd=false;
+  for(let i=0;i<t.length;i++){
+    const c=t[i];
+    if(qd){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else qd=false}else f+=c}
+    else if(c==='"')qd=true;
+    else if(c===';'){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.some(x=>x!==''))out.push(row);row=[]}
+    else f+=c;
+  }
+  row.push(f);if(row.some(x=>x!==''))out.push(row);
+  return out;
+}
+async function loadBase(first){
+  if(!realMode()||!S.dir||B.busy)return;
+  B.busy=true;
+  try{
+    let f;
+    try{f=await(await S.dir.getFileHandle(FUNCFILE)).getFile()}
+    catch(e){if(e.name==='NotFoundError'){if(B.err!=='nao'){FUNC=null;B.lastMod=0;B.err='nao';paintStore();preview();render()}return}throw e}
+    if(f.lastModified===B.lastMod)return;
+    const linhas=parseCSV(await f.text()),head=(linhas.shift()||[]).map(h=>norm(h).trim().toUpperCase());
+    const idx=FUNCCOLS.map(c=>head.indexOf(c)),falta=FUNCCOLS.filter((c,i)=>idx[i]<0);
+    if(falta.length){B.lastMod=f.lastModified;B.err=`${FUNCFILE} sem as colunas: ${falta.join(', ')}`;paintStore();toast({type:'err',title:'Base de funcionários não carregada',sub:B.err,ms:10000});return}
+    const m=new Map();
+    linhas.forEach(l=>{const ch=(l[idx[0]]||'').trim();if(!ch)return;const k=chapaKey(ch);if(m.has(k))return;
+      m.set(k,{empresa:(l[idx[1]]||'').trim(),nome:(l[idx[2]]||'').trim(),setor:(l[idx[3]]||'').trim(),funcao:(l[idx[4]]||'').trim(),filial:(l[idx[5]]||'').trim()})});
+    if(!m.size){B.lastMod=f.lastModified;B.err=`${FUNCFILE} está vazio`;paintStore();toast({type:'err',title:'Base de funcionários vazia',sub:'A base anterior continua em uso.',ms:8000});return}
+    const atualizou=!!FUNC;
+    FUNC=m;B.lastMod=f.lastModified;B.n=m.size;B.at=new Date(f.lastModified);B.err='';
+    paintStore();preview();
+    if(!first){render();if(atualizou)toast({type:'ok',title:'Base de funcionários atualizada',sub:`${m.size.toLocaleString('pt-BR')} funcionários`,ms:4000})}
+  }catch(e){B.err=e.message||String(e);paintStore()}
+  finally{B.busy=false}
+}
+setInterval(()=>{if(!document.hidden)loadBase()},5000);
+addEventListener('focus',()=>loadBase());
+
 async function exportXlsx(){
   try{
     await loadXlsx();

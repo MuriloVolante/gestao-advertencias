@@ -33,6 +33,7 @@ servidor e sem banco de dados.
 - [Regras e segurança dos dados](#regras-e-segurança-dos-dados)
 - [Experimente em 1 minuto (demonstração)](#experimente-em-1-minuto-demonstração)
 - [Uso no dia a dia](#uso-no-dia-a-dia)
+- [Base de funcionários](#base-de-funcionários)
 - [Estrutura do projeto](#estrutura-do-projeto)
 
 ---
@@ -175,6 +176,7 @@ flowchart LR
 | `advertencias.json` | Todos os registros, inclusive os que já retornaram (com a data do retorno) |
 | `backup/` | Uma cópia a cada abertura do app. Guarda os últimos 30 dias, até 3 cópias por dia |
 | `exportacoes/` | Planilhas geradas pelo botão **Exportar .xlsx**, com a coluna "Retornou em" |
+| `funcionarios.csv` | Base de funcionários, gerada pela [automação](#base-de-funcionários) |
 
 ### Dados
 
@@ -204,8 +206,8 @@ flowchart LR
 }
 ```
 
-Empresa, Nome, Setor, Função e Filial **não são gravados**: vêm sempre da base
-de funcionários pela chapa, como um PROCV. Dias pendentes e Status são
+Empresa, Nome, Setor, Função e Filial **não são gravados**: vêm sempre do
+`funcionarios.csv` pela chapa, como um PROCV. Dias pendentes e Status são
 calculados na hora.
 
 ---
@@ -245,7 +247,9 @@ funcionário fictício; a `92587` traz o **NOME DA SILVA**.
 2. Clique em **Escolher pasta de dados** e escolha onde os dados vão ficar
    (pode ser uma pasta do OneDrive). Isso é feito uma vez só: na primeira vez,
    o app cria o `advertencias.json` vazio.
-3. Nas próximas vezes ele reconecta sozinho. Se o navegador pedir permissão de
+3. Configure e rode a [automação da base de funcionários](#base-de-funcionários)
+   para gerar o `funcionarios.csv` nessa pasta.
+4. Nas próximas vezes ele reconecta sozinho. Se o navegador pedir permissão de
    novo, clique em **Reconectar pasta** e permita.
 
 | Atalho | Ação |
@@ -261,22 +265,90 @@ funcionário fictício; a `92587` traz o **NOME DA SILVA**.
 | `Ctrl+F` | Busca |
 | `Ctrl+A` | Seleciona todas as linhas exibidas |
 
-> [!IMPORTANT]
-> A base de funcionários ainda é **fictícia**: qualquer chapa real mostra nome,
-> empresa, setor, função e filial inventados. Falta criar a automação que exporta
-> a base de funcionários do sistema da empresa e ligar o app a ela.
-
 > [!TIP]
 > A exportação `.xlsx` precisa de internet no momento do clique, para carregar o
 > SheetJS. Todo o resto funciona offline.
 
 ---
 
+## Base de funcionários
+
+A pasta [`automacao/`](automacao/) consulta o banco do sistema da empresa e grava
+o `funcionarios.csv` na pasta de dados. O app percebe o arquivo novo em até
+5 segundos e atualiza nomes, setores e filiais sozinho, sem recarregar.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Você
+    participant BAT as Atualizar funcionarios.bat
+    participant DB as Banco da empresa
+    participant P as Pasta de dados
+    participant A as index.html
+
+    U->>BAT: duplo clique
+    BAT->>DB: roda funcionarios.sql
+    DB-->>BAT: chapa, empresa, nome, setor, função, filial
+    BAT->>P: grava funcionarios.csv (temporário → troca)
+    A->>P: confere a cada 5 s
+    A-->>U: "Base: 1.234 funcionários · 26/11 14:00"
+```
+
+### Configurar (uma vez)
+
+1. Instale o **Python 3** e o driver: `py -m pip install pyodbc`. O
+   **ODBC Driver 17 for SQL Server** precisa estar instalado.
+2. Copie `automacao/config.exemplo.ini` para `automacao/config.ini` e preencha a
+   conexão do banco e a **mesma pasta de dados** escolhida no app.
+3. Edite `automacao/funcionarios.sql` com as tabelas e campos do sistema. A
+   consulta precisa retornar estas seis colunas, com estes nomes:
+
+| Coluna | Conteúdo |
+|---|---|
+| `CHAPA` | Matrícula |
+| `EMPRESA` | Empresa |
+| `NOME` | Nome do funcionário |
+| `SETOR` | Setor |
+| `FUNCAO` | Função |
+| `FILIAL` | Filial |
+
+### Atualizar
+
+Duplo clique em **`Atualizar funcionarios.bat`**. Cada execução fica registrada
+em `automacao/atualizacao.log`.
+
+| Situação | O que acontece |
+|---|---|
+| Deu certo | `funcionarios.csv` substituído e o app atualiza sozinho |
+| Erro de conexão, consulta ou coluna faltando | Mensagem na tela, registro no log, **arquivo anterior mantido** |
+| Consulta sem nenhum funcionário | Nada é gravado, **arquivo anterior mantido** |
+| Chapa repetida | Fica a primeira; o log informa quantas foram ignoradas |
+| `funcionarios.csv` aberto em outro programa | Tenta por 5 s; se não conseguir, mantém o anterior |
+
+No app:
+
+- Chapa que não está na base aparece como **#N/D** nas colunas automáticas e não
+  pode ser lançada.
+- Zeros à esquerda são ignorados na comparação: `00123` e `123` são a mesma chapa.
+- Se o `funcionarios.csv` vier sem alguma coluna, o app avisa e continua com a
+  base anterior.
+
+> [!WARNING]
+> O `config.ini` guarda a senha do banco. Ele está no `.gitignore` e nunca deve
+> ir para o GitHub.
+
+---
+
 ## Estrutura do projeto
 
 ```
-index.html          # o app inteiro: interface, regras, armazenamento e exportação
-docs/images/        # logo e imagens deste README
+index.html                          # o app inteiro: interface, regras, armazenamento e exportação
+automacao/
+├── Atualizar funcionarios.bat      # duplo clique para atualizar a base
+├── atualizar_funcionarios.py       # consulta o banco e grava funcionarios.csv
+├── funcionarios.sql                # consulta da base (editar com as tabelas do sistema)
+└── config.exemplo.ini              # modelo do config.ini (conexão e pasta de dados)
+docs/images/                        # logo e imagens deste README
 ```
 
 Dentro do `index.html`:
@@ -284,7 +356,7 @@ Dentro do `index.html`:
 ```
 <style>             # tokens de cor, grade compacta, animações
 <script>
-├── base de funcionários (lookup pela chapa)
+├── base de funcionários (funcionarios.csv; fictícia no modo demonstração)
 ├── colunas e regras de cada campo
 ├── autocompletar estilo Excel
 ├── lançamento, edição inline e duplicatas
